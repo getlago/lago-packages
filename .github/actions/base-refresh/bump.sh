@@ -39,8 +39,7 @@ while read -r pin; do
     echo "::notice::$file: $path is ${current##*:} on main, not $old: skipped" >&2
     continue
   fi
-  # Edit the line yq gives for $path: two pins can share a key and a tag
-  # (two images built from one commit), so a file-wide match is ambiguous.
+  # Edit only the line of the $path node: a key and tag can repeat.
   line=$(yq --header-preprocess=false "($path) | select(. != null) | line" "$file")
   if ! [[ $line =~ ^[1-9][0-9]*$ ]] || ! sed -n "${line}p" "$file" | grep -qE "$match"; then
     echo "$file: no single line for $path: $old" >&2
