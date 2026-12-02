@@ -39,11 +39,14 @@ while read -r pin; do
     echo "::notice::$file: $path is ${current##*:} on main, not $old: skipped" >&2
     continue
   fi
-  if [[ $(grep -cE "$match" "$file") != 1 ]]; then
+  # Edit the line yq gives for $path: two pins can share a key and a tag
+  # (two images built from one commit), so a file-wide match is ambiguous.
+  line=$(yq "$path | line" "$file")
+  if ! [[ $line =~ ^[1-9][0-9]*$ ]] || ! sed -n "${line}p" "$file" | grep -qE "$match"; then
     echo "$file: no single line for $path: $old" >&2
     exit 1
   fi
-  sed -E "s|$match|\1$new\3|" "$file" >"$file.tmp" && mv "$file.tmp" "$file"
+  sed -E "${line}s|$match|\1$new\3|" "$file" >"$file.tmp" && mv "$file.tmp" "$file"
   value=$(yq "$path" "$file")
   [[ ${value##*:} == "$new" ]] || { echo "$file: $path is not $new" >&2; exit 1; }
   echo "- \`$file\` \`$path\`: \`$old\` → \`$new\`" >>"$body"
