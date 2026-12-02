@@ -34,17 +34,19 @@ while read -r pin; do
   match="^([[:space:]]*${path##*.}: [\"']?([^[:space:]\"']*:)?)${old//./\\.}([\"']?[[:space:]]*(#.*)?)$"
   # Main moved the tag since the plan: the rebuild is of a commit that is no
   # longer deployed. The next refresh plans the new one.
-  current=$(yq "$path" "$file")
+  current=$(yq "($path) | select(. != null)" "$file")
   if [[ ${current##*:} != "$old" ]]; then
     echo "::notice::$file: $path is ${current##*:} on main, not $old: skipped" >&2
     continue
   fi
-  if [[ $(grep -cE "$match" "$file") != 1 ]]; then
+  # Edit only the line of the $path node: a key and tag can repeat.
+  line=$(yq --header-preprocess=false "($path) | select(. != null) | line" "$file")
+  if ! [[ $line =~ ^[1-9][0-9]*$ ]] || ! sed -n "${line}p" "$file" | grep -qE "$match"; then
     echo "$file: no single line for $path: $old" >&2
     exit 1
   fi
-  sed -E "s|$match|\1$new\3|" "$file" >"$file.tmp" && mv "$file.tmp" "$file"
-  value=$(yq "$path" "$file")
+  sed -E "${line}s|$match|\1$new\3|" "$file" >"$file.tmp" && mv "$file.tmp" "$file"
+  value=$(yq "($path) | select(. != null)" "$file")
   [[ ${value##*:} == "$new" ]] || { echo "$file: $path is not $new" >&2; exit 1; }
   echo "- \`$file\` \`$path\`: \`$old\` → \`$new\`" >>"$body"
   applied+=$pin$'\n'
