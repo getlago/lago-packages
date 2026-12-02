@@ -34,7 +34,7 @@ while read -r pin; do
   match="^([[:space:]]*${path##*.}: [\"']?([^[:space:]\"']*:)?)${old//./\\.}([\"']?[[:space:]]*(#.*)?)$"
   # Main moved the tag since the plan: the rebuild is of a commit that is no
   # longer deployed. The next refresh plans the new one.
-  current=$(yq "$path" "$file")
+  current=$(yq "($path) | select(. != null)" "$file")
   if [[ ${current##*:} != "$old" ]]; then
     echo "::notice::$file: $path is ${current##*:} on main, not $old: skipped" >&2
     continue
@@ -46,7 +46,7 @@ while read -r pin; do
     exit 1
   fi
   sed -E "${line}s|$match|\1$new\3|" "$file" >"$file.tmp" && mv "$file.tmp" "$file"
-  value=$(yq "$path" "$file")
+  value=$(yq "($path) | select(. != null)" "$file")
   [[ ${value##*:} == "$new" ]] || { echo "$file: $path is not $new" >&2; exit 1; }
   echo "- \`$file\` \`$path\`: \`$old\` → \`$new\`" >>"$body"
   applied+=$pin$'\n'
