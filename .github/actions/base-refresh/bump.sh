@@ -41,7 +41,7 @@ while read -r pin; do
   fi
   # Edit the line yq gives for $path: two pins can share a key and a tag
   # (two images built from one commit), so a file-wide match is ambiguous.
-  line=$(yq "$path | line" "$file")
+  line=$(yq --header-preprocess=false "($path) | select(. != null) | line" "$file")
   if ! [[ $line =~ ^[1-9][0-9]*$ ]] || ! sed -n "${line}p" "$file" | grep -qE "$match"; then
     echo "$file: no single line for $path: $old" >&2
     exit 1
