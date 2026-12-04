@@ -1,0 +1,27 @@
+contents:
+  repositories:
+    - https://packages.wolfi.dev/os
+  keyring:
+    - https://packages.wolfi.dev/os/wolfi-signing.rsa.pub
+  packages:
+    - wolfi-baselayout
+    - ca-certificates-bundle
+    # Docker's `RUN <cmd>` form shells out via /bin/sh; busybox provides it
+    # (and env expansion in `GOOS=$TARGETOS …`). Without this the first RUN
+    # fails with `exec: "/bin/sh": no such file or directory`.
+    - busybox
+    # go-1.27 matches the `go 1.27` line in tools/dmarc-report/go.mod. Pure
+    # static Go, CGO off, so no build-base / pkgconf / git / bash required.
+    - go-1.27
+
+environment:
+  PATH: /usr/local/bin:/usr/bin:/bin
+  CGO_ENABLED: "0"
+
+archs:
+  - x86_64
+  - aarch64
+
+annotations:
+  org.opencontainers.image.source: https://github.com/getlago/lago-packages
+  org.opencontainers.image.description: Wolfi-based builder image for dmarc-report (go-1.27, CGO off)
