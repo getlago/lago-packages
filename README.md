@@ -23,6 +23,8 @@ an SBOM, and every image is signed with cosign (keyless, via GitHub OIDC).
 | `ghcr.io/getlago/data-api-build` | python-3.11, uv | build stage of `lago-data-api` |
 | `ghcr.io/getlago/dbt-pipeline-base` | python-3.11, postgresql-18-client, bash, grep, git, nonroot, no busybox | runtime stage of `lago-data-pipeline` (lago-data `data_pipeline/`) |
 | `ghcr.io/getlago/dbt-pipeline-build` | python-3.11, uv, git | build stage of `lago-data-pipeline` |
+| `ghcr.io/getlago/dmarc-report-base` | minimal static runtime (ca-certificates, tzdata), nonroot | runtime stage of `dmarc-report` (lago-infrastructure `tools/dmarc-report`) |
+| `ghcr.io/getlago/dmarc-report-build` | go-1.27 (CGO off), busybox | build stage of `dmarc-report` |
 | `ghcr.io/getlago/events-processor-base` | minimal runtime | runtime stage of `events-processor` |
 | `ghcr.io/getlago/events-processor-build` | go, rust, cargo | build stage of `events-processor` |
 | `ghcr.io/getlago/gotenberg-base` | chromium, libreoffice-25.8, openjdk-21-jre, qpdf, exiftool, python-3.11, fonts | runtime stage of `lago-gotenberg` |
