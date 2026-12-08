@@ -1,0 +1,227 @@
+package:
+  name: postgresql-15
+  version: "15.20"
+  # Every subpackage takes this version. A bump of only pg_partman or the
+  # docker-library scripts (vars below) must increment the epoch, or the build
+  # publishes a different apk under the same name.
+  epoch: 0
+  description: PostgreSQL 15 server, client and contrib — Lago build. Consumed by the postgres-partman image.
+  copyright:
+    - license: PostgreSQL
+  dependencies:
+    runtime:
+      - tzdata
+  options:
+    # A manifest that names ./repo-local and installs postgresql-18-client
+    # must not get this package for its cmd:psql.
+    no-provides: true
+
+environment:
+  contents:
+    keyring:
+      - https://packages.wolfi.dev/os/wolfi-signing.rsa.pub
+    repositories:
+      - https://packages.wolfi.dev/os
+    packages:
+      - build-base
+      - busybox
+      - ca-certificates-bundle
+      - git
+      - icu-dev
+      - libedit-dev
+      - libxml2-dev
+      - libxslt-dev
+      - lz4-dev
+      - openssl-dev
+      - perl
+      - tzdata
+      - zlib-dev
+      - zstd-dev
+
+vars:
+  # pg_partman: the tag and its commit. Bump both together, with the epoch.
+  partman-version: 5.5.1
+  partman-commit: e0a6c384a6c77846d2560f9251089339c9637814
+  # docker-library/postgres: the commit that holds 15/alpine3.25/docker-entrypoint.sh
+  # and docker-ensure-initdb.sh. Bump the commit, the two hashes and the
+  # epoch together.
+  docker-library-commit: d01214e73b32f5c9795c54fc70ee169fbb9ea03d
+  docker-entrypoint-sha256: 48647812e68165e2943abe82a1a7cb8364d6e9f8b6b6aefc179868b66a327c46
+  docker-ensure-initdb-sha256: 922ade6b23a312e65023349b36e873752b15ff38ae4c0ae461d74451e104f312
+
+pipeline:
+  # The release tarball ships the generated parser and docs: no bison or flex.
+  # The hash is upstream's postgresql-15.20.tar.bz2.sha256.
+  - uses: fetch
+    with:
+      uri: https://ftp.postgresql.org/pub/source/v${{package.version}}/postgresql-${{package.version}}.tar.bz2
+      expected-sha256: 30e65cbbb771a39b553ed2df7e65622e65647aed55dbc19bd0fe853ff0a08442
+
+  # For postgresql-15-oci-entrypoint. Fetched here, not in the subpackage:
+  # melange gives a subpackage's fetch the SPDX ID of the first source above,
+  # and apko then refuses the image's SBOM.
+  - uses: fetch
+    with:
+      uri: https://raw.githubusercontent.com/docker-library/postgres/${{vars.docker-library-commit}}/15/alpine3.25/docker-entrypoint.sh
+      expected-sha256: ${{vars.docker-entrypoint-sha256}}
+      extract: false
+  - uses: fetch
+    with:
+      uri: https://raw.githubusercontent.com/docker-library/postgres/${{vars.docker-library-commit}}/15/alpine3.25/docker-ensure-initdb.sh
+      expected-sha256: ${{vars.docker-ensure-initdb-sha256}}
+      extract: false
+
+  # The socket directory of the official image, for the server and for the
+  # libpq below. A cluster that the Alpine image created has this setting
+  # commented out, so this built-in default applies to it too.
+  - runs: |
+      sed -i 's|#define DEFAULT_PGSOCKET_DIR  "/tmp"|#define DEFAULT_PGSOCKET_DIR  "/var/run/postgresql"|' src/include/pg_config_manual.h
+      grep -F '"/var/run/postgresql"' src/include/pg_config_manual.h
+
+  # The flags of the docker-library alpine image, minus the server-side
+  # languages and the auth backends Lago does not use (LLVM JIT, Perl, Python,
+  # Tcl, GSSAPI, LDAP, PAM) and uuid-ossp, which no Lago schema creates.
+  #
+  # libdir: libpq goes next to the extensions, not in /usr/lib, and the client
+  # tools find it through their rpath. It must carry the socket directory
+  # above: the entrypoint runs psql with PGHOST cleared, and Wolfi's libpq
+  # looks in /tmp. melange treats a library outside /usr/lib as vendored, so
+  # this package neither provides libpq.so.5 nor collides with Wolfi's libpq.
+  - runs: |
+      ./configure \
+        --prefix=/usr \
+        --libdir=/usr/lib/postgresql15 \
+        --sysconfdir=/etc \
+        --with-system-tzdata=/usr/share/zoneinfo \
+        --with-openssl \
+        --with-icu \
+        --with-lz4 \
+        --with-zstd \
+        --with-libxml \
+        --with-libxslt \
+        --with-libedit-preferred \
+        --without-llvm
+
+  # world-bin: the server, the client tools and contrib (btree_gin, pg_trgm,
+  # pgcrypto, ...), without the docs.
+  - runs: make -j$(nproc) world-bin
+
+  - runs: |
+      make DESTDIR="${{targets.destdir}}" install-world-bin
+      # The official image listens on every interface; the compose files reach
+      # the database by its service name.
+      sed -ri "s!^#?(listen_addresses)\s*=\s*\S+.*!\1 = '*'!" "${{targets.destdir}}/usr/share/postgresql/postgresql.conf.sample"
+      grep -F "listen_addresses = '*'" "${{targets.destdir}}/usr/share/postgresql/postgresql.conf.sample"
+      # pg-partman-15 below builds with this tree's pg_config and PGXS.
+      make install-world-bin
+      # Only libpq.so.5 of the client libraries, and no ecpg. No headers,
+      # static libraries, pg_config or PGXS: this recipe builds the only
+      # extension that needs them, against the copy installed just above.
+      cd "${{targets.destdir}}"
+      rm -r usr/include usr/lib/postgresql15/pkgconfig usr/lib/postgresql15/pgxs
+      rm usr/bin/ecpg usr/bin/pg_config
+      rm usr/lib/postgresql15/libpq.so usr/lib/postgresql15/libpq.a
+      rm usr/lib/postgresql15/libecpg.* usr/lib/postgresql15/libecpg_compat.* usr/lib/postgresql15/libpgtypes.*
+      rm usr/lib/postgresql15/libpgcommon*.a usr/lib/postgresql15/libpgport*.a
+
+  - uses: strip
+
+subpackages:
+  - name: pg-partman-15
+    description: pg_partman ${{vars.partman-version}} for PostgreSQL 15
+    dependencies:
+      runtime:
+        - ${{package.name}}
+    pipeline:
+      - uses: git-checkout
+        with:
+          repository: https://github.com/pgpartman/pg_partman
+          tag: v${{vars.partman-version}}
+          expected-commit: ${{vars.partman-commit}}
+          destination: pg_partman
+      - working-directory: pg_partman
+        runs: |
+          # No LLVM bitcode: the server above is built without JIT.
+          make with_llvm=no
+          make with_llvm=no DESTDIR="${{targets.subpkgdir}}" install
+      - uses: strip
+    test:
+      environment:
+        contents:
+          packages:
+            - busybox
+            - shadow
+            - su-exec
+      pipeline:
+        - runs: |
+            useradd -m test
+            su-exec test initdb -D /tmp/db
+            su-exec test pg_ctl -D /tmp/db -l /tmp/db.log -o "-k /tmp" -w start
+            psql -h /tmp -U test -d postgres -c 'CREATE SCHEMA partman; CREATE EXTENSION pg_partman SCHEMA partman;'
+            psql -h /tmp -U test -d postgres -tAc "SELECT extversion FROM pg_extension WHERE extname = 'pg_partman'" | grep -Fx '${{vars.partman-version}}'
+            su-exec test pg_ctl -D /tmp/db -w stop
+
+  # The docker-library entrypoint, unchanged, at the path and with the
+  # behaviour of the official image: POSTGRES_* variables, initdb on an empty
+  # PGDATA, /docker-entrypoint-initdb.d, step down from root with gosu.
+  - name: postgresql-15-oci-entrypoint
+    description: Docker Hub-compatible entrypoint for PostgreSQL 15
+    dependencies:
+      runtime:
+        - ${{package.name}}
+        - bash
+        - busybox
+        - gosu
+        # C.utf8, for the en_US.utf8 alias below.
+        - glibc-locale-posix
+    pipeline:
+      - runs: |
+          mkdir -p "${{targets.subpkgdir}}/usr/local/bin" "${{targets.subpkgdir}}/docker-entrypoint-initdb.d"
+          install -m 0755 docker-entrypoint.sh docker-ensure-initdb.sh "${{targets.subpkgdir}}/usr/local/bin/"
+          # Clusters that the Alpine image created use the locale en_US.utf8.
+          # musl sorts every locale by code point, like strcmp, so their text
+          # indexes are in code point order. glibc's en_US.UTF-8 sorts
+          # differently, and those indexes would then be silently wrong.
+          # glibc's C.utf8 also sorts by code point. Under the name these
+          # clusters ask for, it keeps their indexes valid, and lc_messages =
+          # 'en_US.utf8' in their postgresql.conf still loads.
+          mkdir -p "${{targets.subpkgdir}}/usr/lib/locale"
+          ln -s C.utf8 "${{targets.subpkgdir}}/usr/lib/locale/en_US.utf8"
+    test:
+      pipeline:
+        - runs: |
+            test -x /usr/local/bin/docker-entrypoint.sh
+            test -x /usr/local/bin/docker-ensure-initdb.sh
+            test -d /docker-entrypoint-initdb.d
+            test -f /usr/lib/locale/en_US.utf8/LC_COLLATE
+
+update:
+  enabled: true
+  version-separator: _
+  github:
+    identifier: postgres/postgres
+    strip-prefix: REL_
+    tag-filter: REL_15_
+    use-tag: true
+
+test:
+  environment:
+    contents:
+      packages:
+        - busybox
+        - shadow
+        - su-exec
+  pipeline:
+    - runs: |
+        postgres --version | grep -F 'PostgreSQL) ${{package.version}}'
+        useradd -m test
+        su-exec test initdb -D /tmp/db
+        su-exec test pg_ctl -D /tmp/db -l /tmp/db.log -o "-k /tmp" -w start
+        psql -h /tmp -U test -d postgres -tAc 'SELECT boot_val FROM pg_settings WHERE name = $$unix_socket_directories$$' | grep -Fx '/var/run/postgresql'
+        # The extensions lago-api's structure.sql creates.
+        for ext in btree_gin btree_gist pg_trgm pgcrypto unaccent; do
+          psql -h /tmp -U test -d postgres -c "CREATE EXTENSION $ext"
+        done
+        psql -h /tmp -U test -d postgres -c "SET default_toast_compression = 'lz4'; SHOW default_toast_compression" | grep -F lz4
+        psql -h /tmp -U test -d postgres -tAc "SELECT count(*) FROM pg_collation WHERE collprovider = 'i'" | grep -v '^0$'
+        su-exec test pg_ctl -D /tmp/db -w stop

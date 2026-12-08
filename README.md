@@ -65,6 +65,7 @@ an SBOM, and every image is signed with cosign (keyless, via GitHub OIDC).
 | `ghcr.io/getlago/pghero-build` | ruby-4.0 + headers, bundler, build-base, libpq/libxml2/libxslt/libyaml headers, busybox | build stage of the PgHero image |
 | `ghcr.io/getlago/flink-operator-base` | openjdk-17-jre, bash, busybox, libjemalloc2, tzdata, flink uid 9999 | runtime of the Flink Kubernetes Operator image (operator and webhook) |
 | `ghcr.io/getlago/flink-operator-build` | openjdk-17 (JDK), maven-3.9, git, bash, busybox, findutils | build stage of the Flink Kubernetes Operator image |
+| `ghcr.io/getlago/postgres-partman` | postgresql-15 + contrib, pg-partman-15 (overlay), the docker-library entrypoint, gosu, postgres uid 70 | the bundled database of the Lago compose files, Helm examples and CI: a drop-in for the Docker Hub `getlago/postgres-partman` |
 
 All are multi-arch (`x86_64`, `aarch64`).
 
@@ -381,7 +382,12 @@ on, and Flink 1.20, which Wolfi does not ship (2.x only): `flink-1.20`
 Paimon's Flink bundle and action jar built from source, because no Paimon
 release moves the jackson and httpcomponents versions it bundles, and so that
 our CDC patches go in as source diffs (`packages/paimon-flink-1.20/`) rather
-than as classes swapped into the released jar. Each recipe builds an apk for both arches, signed with the Lago melange key
+than as classes swapped into the released jar. `postgresql-15` builds PostgreSQL 15 and
+pg_partman: Wolfi stopped PostgreSQL 15 at 15.6, and Lago still runs 15.
+The image starts the clusters that the Alpine-based `getlago/postgres-partman`
+created with the locale `en_US.utf8` (the official image's default), `C` or
+`POSIX`. It ships no other locale: a cluster created with another one does
+not start. Each recipe builds an apk for both arches, signed with the Lago melange key
 and published to the private S3 bucket `lago-wolfi-packages`.
 
 A recipe that needs patches keeps them in `packages/<name>/`.
