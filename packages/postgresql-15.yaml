@@ -74,6 +74,14 @@ pipeline:
   # The flags of the docker-library alpine image, minus the server-side
   # languages and the auth backends Lago does not use (LLVM JIT, Perl, Python,
   # Tcl, GSSAPI, LDAP, PAM) and uuid-ossp, which no Lago schema creates.
+  # The official image's socket directory, plus /tmp, where Wolfi's libpq
+  # looks by default: a healthcheck that runs `pg_isready` with no -h must
+  # still connect. A cluster that the Alpine image created has this setting
+  # commented out, so this built-in default applies to it too.
+  - runs: |
+      sed -i 's|#define DEFAULT_PGSOCKET_DIR  "/tmp"|#define DEFAULT_PGSOCKET_DIR  "/var/run/postgresql,/tmp"|' src/include/pg_config_manual.h
+      grep -F '"/var/run/postgresql,/tmp"' src/include/pg_config_manual.h
+
   - runs: |
       ./configure \
         --prefix=/usr \
@@ -100,11 +108,14 @@ pipeline:
       grep -F "listen_addresses = '*'" "${{targets.destdir}}/usr/share/postgresql/postgresql.conf.sample"
       # pg-partman-15 below builds with this tree's pg_config and PGXS.
       make install-world-bin
-      # No client libraries (see libpq above) and no ecpg. No headers: this
-      # recipe builds the only extension that needs them.
+      # No client libraries (see libpq above) and no ecpg. No headers, static
+      # libraries, pg_config or PGXS: this recipe builds the only extension
+      # that needs them, against the copy installed just above.
       cd "${{targets.destdir}}"
-      rm -r usr/include usr/lib/pkgconfig usr/bin/ecpg
+      rm -r usr/include usr/lib/pkgconfig usr/lib/postgresql/pgxs
+      rm usr/bin/ecpg usr/bin/pg_config
       rm usr/lib/libpq.* usr/lib/libecpg.* usr/lib/libecpg_compat.* usr/lib/libpgtypes.*
+      rm usr/lib/libpgcommon*.a usr/lib/libpgport*.a
 
   - uses: strip
 
@@ -199,6 +210,7 @@ test:
         useradd -m test
         su-exec test initdb -D /tmp/db
         su-exec test pg_ctl -D /tmp/db -l /tmp/db.log -o "-k /tmp" -w start
+        psql -h /tmp -U test -d postgres -tAc 'SELECT boot_val FROM pg_settings WHERE name = $$unix_socket_directories$$' | grep -Fx '/var/run/postgresql,/tmp'
         # The extensions lago-api's structure.sql creates.
         for ext in btree_gin btree_gist pg_trgm pgcrypto unaccent; do
           psql -h /tmp -U test -d postgres -c "CREATE EXTENSION $ext"

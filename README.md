@@ -383,7 +383,11 @@ Paimon's Flink bundle and action jar built from source, because no Paimon
 release moves the jackson and httpcomponents versions it bundles, and so that
 our CDC patches go in as source diffs (`packages/paimon-flink-1.20/`) rather
 than as classes swapped into the released jar. `postgresql-15` builds PostgreSQL 15 and
-pg_partman: Wolfi stopped PostgreSQL 15 at 15.6, and Lago still runs 15. Each recipe builds an apk for both arches, signed with the Lago melange key
+pg_partman: Wolfi stopped PostgreSQL 15 at 15.6, and Lago still runs 15.
+The image starts the clusters that the Alpine-based `getlago/postgres-partman`
+created with the locale `en_US.utf8` (the official image's default), `C` or
+`POSIX`. It ships no other locale: a cluster created with another one does
+not start. Each recipe builds an apk for both arches, signed with the Lago melange key
 and published to the private S3 bucket `lago-wolfi-packages`.
 
 A recipe that needs patches keeps them in `packages/<name>/`.
