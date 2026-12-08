@@ -1,6 +1,9 @@
 package:
   name: postgresql-15
   version: "15.20"
+  # Every subpackage takes this version. A bump of only pg_partman or the
+  # docker-library scripts (vars below) must increment the epoch, or the build
+  # publishes a different apk under the same name.
   epoch: 0
   description: PostgreSQL 15 server, client and contrib — Lago build. Consumed by the postgres-partman image.
   copyright:
@@ -40,11 +43,12 @@ environment:
       - zstd-dev
 
 vars:
-  # pg_partman: the tag and its commit. Bump both together.
+  # pg_partman: the tag and its commit. Bump both together, with the epoch.
   partman-version: 5.5.1
   partman-commit: e0a6c384a6c77846d2560f9251089339c9637814
   # docker-library/postgres: the commit that holds 15/alpine3.25/docker-entrypoint.sh
-  # and docker-ensure-initdb.sh. Bump the commit and the two hashes together.
+  # and docker-ensure-initdb.sh. Bump the commit, the two hashes and the
+  # epoch together.
   docker-library-commit: d01214e73b32f5c9795c54fc70ee169fbb9ea03d
   docker-entrypoint-sha256: 48647812e68165e2943abe82a1a7cb8364d6e9f8b6b6aefc179868b66a327c46
   docker-ensure-initdb-sha256: 922ade6b23a312e65023349b36e873752b15ff38ae4c0ae461d74451e104f312

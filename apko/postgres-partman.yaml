@@ -46,8 +46,8 @@ paths:
     permissions: 0o755
     uid: 70
     gid: 70
-  # 1777, like the official image: `docker run --user <any uid>` can create
-  # its cluster here.
+  # 1777, like the official image. The image has no nss_wrapper, so
+  # `docker run --user` works only with a uid in /etc/passwd: 0 or 70.
   - path: /var/lib/postgresql/data
     type: directory
     permissions: 0o1777
