@@ -14,7 +14,9 @@ contents:
     - python3
     - nodejs-24
     - npm
-    - pnpm
+    # Major-pinned: lago-front's `packageManager` names the exact version,
+    # which this pnpm switches to.
+    - pnpm-12
 
 environment:
   PATH: /usr/local/bin:/usr/bin:/bin
@@ -29,4 +31,4 @@ archs:
 
 annotations:
   org.opencontainers.image.source: https://github.com/getlago/lago-packages
-  org.opencontainers.image.description: Wolfi-based builder image for lago-front (nodejs-24 + pnpm)
+  org.opencontainers.image.description: Wolfi-based builder image for lago-front (nodejs-24 + pnpm-12)
