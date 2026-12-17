@@ -10,7 +10,7 @@ contents:
     # Keep the version in step with the tailscale-operator chart and
     # tailscale-base. The package installs /usr/local/bin/operator, the path
     # of upstream tailscale/k8s-operator.
-    - tailscale-k8s-operator~1.104.7
+    - tailscale-k8s-operator~1.106.7
 
 archs:
   - x86_64
