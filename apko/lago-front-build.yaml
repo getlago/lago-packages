@@ -12,7 +12,7 @@ contents:
     - git
     - curl
     - python3
-    - nodejs-24
+    - nodejs-26
     - npm
     # Major-pinned: lago-front's `packageManager` names the exact version,
     # which this pnpm switches to.
@@ -31,4 +31,4 @@ archs:
 
 annotations:
   org.opencontainers.image.source: https://github.com/getlago/lago-packages
-  org.opencontainers.image.description: Wolfi-based builder image for lago-front (nodejs-24 + pnpm-12)
+  org.opencontainers.image.description: Wolfi-based builder image for lago-front (nodejs-26 + pnpm-12)
